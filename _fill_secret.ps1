@@ -43,7 +43,7 @@ if (-not $secret) {
   # 2) read via the local laptop agent (physical-pixel coords, object lines)
   $hdr = @{ Authorization = 'Bearer jon-hands-2026' }
   $rd = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/read' -Method Post -Headers $hdr -ContentType 'application/json' -Body ('{"hwnd":' + $hwnd + '}')
-  $arr = $rd.text
+  $arr = $rd.lines
   if (-not $arr) {
     Write-Output ('DIAG keys=' + (($rd.PSObject.Properties.Name) -join ','))
     exit 1
