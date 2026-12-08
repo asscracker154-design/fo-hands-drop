@@ -1,6 +1,7 @@
-# _fill_secret.ps1 v4 - DPI-aware full-screen capture + local agent /read.
-# Finds the App-secret line, tight-crops it (2x retry), validates 32 hex,
-# DPAPI-encrypts like SecureStore, writes settings.json. Secret never printed.
+# _fill_secret.ps1 v5 - DPI-aware full-screen capture + local agent /read
+# (object-shaped lines). Finds the App-secret line, tight-crops it (2x retry),
+# validates 32 hex, DPAPI-encrypts like SecureStore, writes settings.json.
+# The secret value is never printed. Dec 7 2026.
 $ErrorActionPreference = 'Stop'
 $settingsPath = Join-Path $env:APPDATA 'SocialMgr\settings.json'
 $readerPs1 = 'C:\Users\naohm\tools\fo_read.ps1'
@@ -39,31 +40,21 @@ if (-not $secret) {
   $full.Save($png)
   Write-Output ('DIAG screen=' + $bounds.Width + 'x' + $bounds.Height)
 
-  # 2) read via the local laptop agent (physical-pixel coords)
+  # 2) read via the local laptop agent (physical-pixel coords, object lines)
   $hdr = @{ Authorization = 'Bearer jon-hands-2026' }
   $rd = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/read' -Method Post -Headers $hdr -ContentType 'application/json' -Body ('{"hwnd":' + $hwnd + '}')
-  $arr = $null
-  foreach ($k in 'lines','text','output','result','data','ocr') {
-    $p = $rd.PSObject.Properties[$k]
-    if ($p -and $p.Value -is [array]) { $arr = $p.Value; break }
-  }
+  $arr = $rd.text
   if (-not $arr) {
     Write-Output ('DIAG keys=' + (($rd.PSObject.Properties.Name) -join ','))
     exit 1
   }
   $hexLines = @(); $labelYs = @()
   foreach ($ln in $arr) {
-    $p2 = $ln -split '\|', 2
-    if ($p2.Count -lt 2) { continue }
-    $b = [regex]::Match($p2[0], '^(-?\d+),(-?\d+),(-?\d+),(-?\d+)$')
-    if (-not $b.Success) { continue }
-    $x1 = [int]$b.Groups[1].Value; $y1 = [int]$b.Groups[2].Value
-    $x2 = [int]$b.Groups[3].Value; $y2 = [int]$b.Groups[4].Value
-    $txt = $p2[1]
+    $txt = [string]$ln.text
     if ($txt -match 'facebook\.com') { continue }
-    if ($txt -match '(?i)secret') { $labelYs += $y1 }
+    if ($txt -match '(?i)secret') { $labelYs += [int]$ln.y1 }
     foreach ($m in [regex]::Matches($txt, '[0-9a-fA-F]{24,}')) {
-      $hexLines += [pscustomobject]@{ x1=$x1; y1=$y1; x2=$x2; y2=$y2; val=$m.Value }
+      $hexLines += [pscustomobject]@{ x1=[int]$ln.x1; y1=[int]$ln.y1; x2=[int]$ln.x2; y2=[int]$ln.y2; val=$m.Value }
     }
   }
   Write-Output ('DIAG labels=' + $labelYs.Count + ' hexlines=' + $hexLines.Count + ' ocrlines=' + $arr.Count)
